@@ -1,5 +1,6 @@
 <script setup>
 import { reactive, ref, watch } from 'vue'
+import SystemSelect from './SystemSelect.vue'
 import cpu from '../icons/cpu.svg'
 import ram from '../icons/ram.svg'
 import disk from '../icons/hdd.svg'
@@ -55,7 +56,6 @@ watch(config, (_, __, cleanup) => {
   if (!config.os) return
   const body = JSON.stringify(config)
   try { localStorage.setItem('vm_props', body) } catch { /* Optional storage. */ }
-  price.value = null
   error.value = ''
   const controller = new AbortController()
   let timer = setTimeout(updatePrice, 180)
@@ -85,9 +85,9 @@ watch(config, (_, __, cleanup) => {
 </script>
 
 <template>
-  <main class="container py-3">
+  <main class="container">
     <h1>Cloud server price calculator</h1>
-    <div v-for="field in fields" :key="field.key" class="row align-items-center mt-3 gy-1">
+    <div v-for="field in fields" :key="field.key" class="row mt-md-3">
       <label :for="field.key" class="col-md-2 text-md-end">
         <img :src="field.icon" class="icon" alt="">{{ field.name }}:
       </label>
@@ -95,7 +95,7 @@ watch(config, (_, __, cleanup) => {
         <input v-model.number="config[field.key]" class="form-range" type="range"
                :aria-label="field.name" :min="field.min" :max="field.max">
       </div>
-      <div class="col-5 col-md-4 col-lg-3">
+      <div class="col-5 col-md-3 col-lg-2">
         <div class="input-group">
           <input :id="field.key" class="form-control" type="number" :value="config[field.key]"
                  :min="field.min" :max="field.max"
@@ -105,36 +105,57 @@ watch(config, (_, __, cleanup) => {
         </div>
       </div>
     </div>
-    <div class="row mt-4">
-      <div v-for="(label, key) in switches" :key="key" class="col-sm-6 col-lg-4">
-        <label class="form-check form-switch">
-          <input v-model="config[key]" class="form-check-input" role="switch" type="checkbox">
-          {{ label }}
-        </label>
+    <div class="row mt-md-3">
+      <template v-for="(label, key) in switches" :key="key">
+        <label class="col-5 col-lg-2 text-lg-end" :for="key">{{ label }}:</label>
+        <div :class="key === 'secure_cloud' ? 'col-5 col-lg-2' : 'col-6 col-lg-4'">
+          <input :id="key" v-model="config[key]" class="switch" role="switch" type="checkbox">
+        </div>
+      </template>
+    </div>
+    <div class="row mt-md-3">
+      <label for="system" class="col-12 col-lg-2 text-lg-end">Operační systém:</label>
+      <div class="col-12 col-lg-5">
+        <SystemSelect v-model="config.os" :options="systems" />
       </div>
     </div>
-    <div class="row align-items-center mt-3">
-      <label for="system" class="col-md-2 text-md-end">Operační systém:</label>
-      <div class="col-md-5 d-flex align-items-center">
-        <img v-if="config.os" :src="config.os.icon" class="icon" alt="" referrerpolicy="no-referrer">
-        <select id="system" v-model="config.os" class="form-select" :disabled="!systems.length">
-          <option v-for="os in systems" :key="os.id" :value="os">{{ os.name }}</option>
-        </select>
-      </div>
-    </div>
-    <div class="row align-items-center mt-4">
-      <div class="col-md-2 text-md-end"><img src="../icons/dollar-sign.svg" class="icon" alt="">Cena:</div>
-      <div class="col-md-8 text-md-end" aria-live="polite">
+    <div class="row mt-md-3">
+      <div class="col-12 col-md-2 text-md-end"><img src="../icons/dollar-sign.svg" class="icon" alt="">Cena:</div>
+      <div class="d-none d-md-block col-md-5"></div>
+      <div class="col-12 col-md-auto text-center price" aria-live="polite">
         <div v-if="error" class="alert alert-danger">{{ error }} Další pokus za 5 sekund.</div>
-        <output v-else-if="price === null" class="alert alert-warning">Načítám cenu…</output>
-        <output v-else class="alert alert-success">{{ price }} CZK/měsíc</output>
+        <output v-else-if="price !== null" class="alert alert-success">{{ price }} CZK/měsíc</output>
       </div>
     </div>
   </main>
 </template>
 
 <style>
-.icon { width: 2rem; height: 2rem; margin-right: .625rem; object-fit: contain; }
-.form-switch .form-check-input:checked { background-color: #198754; border-color: #198754; }
-output.alert { display: inline-block; margin: 0; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+.container, .row { --bs-gutter-x: 30px; }
+@media (min-width: 1200px) { .container { max-width: 1140px; } }
+h1 { font-size: 2.5rem; }
+.icon { width: 2em; height: 2em; margin-right: 10px; object-fit: contain; }
+.form-control, .input-group-text { color: #495057; border-color: #ced4da; border-radius: .25rem; }
+.form-range { height: 38px; padding: 0 12px; vertical-align: middle; }
+.form-range::-webkit-slider-thumb { background: #007bff; }
+.form-range::-moz-range-thumb { background: #007bff; }
+.switch {
+  appearance: none; position: relative; cursor: pointer; margin: 5px 0;
+  width: 36px; height: 15px; border-radius: 30px; background: #c7e6c7;
+}
+.switch::after {
+  content: ""; position: absolute; top: -3px; left: -3px; width: 20px; height: 20px;
+  background: #a3d7a3; border-radius: 50%; box-shadow: 0 1px 5px #0002;
+  transition: transform .15s, background-color .15s;
+}
+.switch:checked { background: #80c780; }
+.switch:checked::after { background: #5cb85c; transform: translateX(21px); }
+.alert { display: block; padding: .75rem 1.25rem; border-radius: .25rem; }
+.price { min-height: 66px; font-variant-numeric: tabular-nums; }
+.alert-success { color: #155724; background: #d4edda; border-color: #c3e6cb; }
 </style>
