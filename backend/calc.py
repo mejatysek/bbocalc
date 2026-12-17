@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-import json
+import re
 from collections import namedtuple
 
 __author__ = 'mejty'
 
-from flask import Flask, jsonify
-from flask import request
+from flask import Flask, jsonify, request
 from flask_cors import cross_origin
 
 app = Flask(__name__)
+app.config["MAX_CONTENT_LENGTH"] = 16 * 1024
 
 
 class OsProperties(namedtuple('OsProperties', 'id, name, icon, price_coefficient')):
@@ -24,30 +24,41 @@ SUPPORTED_OS = [
                 ]
 
 
+def bounded_int(value, low, high):
+    # Vue range controls can send numeric strings.
+    if isinstance(value, str) and re.fullmatch(r"[0-9]{1,3}", value):
+        value = int(value)
+    if type(value) is not int or not low <= value <= high:
+        raise ValueError
+    return value
+
+
 @app.route('/price', methods=('POST', ))
 @cross_origin()
 def calc_server_price():
-    REQUIRED_SERVER_PARAMS = {'cpu_count', 'memory_size', 'disk_size', 'os'}
-    data = request.json
-    price = 0
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or not isinstance(data.get("os"), dict):
+        return jsonify(error="Expected a server configuration and OS"), 400
+
     try:
-        if REQUIRED_SERVER_PARAMS <= set(data):
-            price += int(data['cpu_count']) * 123
-            price += int(data['memory_size']) * 478
-            price += int(data['disk_size']) * 30
-            os_id = data['os'].get('id', 0)
-            if len(SUPPORTED_OS) < os_id:
-                return 'bad request! This os is not supported: id: {os_id}'.format(os_id=os_id), 400
-            os_price = price * SUPPORTED_OS[os_id].price_coefficient
-            secure_cloud_price = price * 0.21 if data.get('secure_cloud', False) else 0
-            disaster_recovery_price = price * 0.72 if data.get('disaster_recovery', False) else 0
-            price += os_price
-            price += secure_cloud_price
-            price += disaster_recovery_price
-            return jsonify(price=round(price))
-    except Exception:
-        pass
-    return 'bad request! This prams are required: {params}'.format(params=", ".join(REQUIRED_SERVER_PARAMS - set(data))), 400
+        cpu = bounded_int(data.get("cpu_count"), 1, 16)
+        memory = bounded_int(data.get("memory_size"), 1, 64)
+        disk = bounded_int(data.get("disk_size"), 10, 750)
+        os_id = bounded_int(data["os"].get("id"), 0, len(SUPPORTED_OS) - 1)
+    except ValueError:
+        return jsonify(error="Invalid CPU, memory, disk size or OS ID"), 400
+
+    for option in ("secure_cloud", "disaster_recovery"):
+        if not isinstance(data.get(option, False), bool):
+            return jsonify(error=f"{option} must be a boolean"), 400
+
+    base = cpu * 123 + memory * 478 + disk * 30
+    price = base + base * SUPPORTED_OS[os_id].price_coefficient
+    if data.get("secure_cloud"):
+        price += base * 0.21
+    if data.get("disaster_recovery"):
+        price += base * 0.72
+    return jsonify(price=round(price))
 
 
 @app.route('/os', methods=('GET', ))
